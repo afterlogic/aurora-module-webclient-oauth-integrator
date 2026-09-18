@@ -16,11 +16,9 @@ function oauthButtons(page) {
 test.describe('Desktop OAuth social login', () => {
   test('shows social buttons and starts OAuth flow', async ({
     page,
-    browserName,
     baseURL,
   }) => {
     test.setTimeout(T(120000))
-    test.skip(browserName !== 'chromium', 'Chrome-only new P3 spec')
 
     await step('Open login page', async () => {
       await page.context().clearCookies()
