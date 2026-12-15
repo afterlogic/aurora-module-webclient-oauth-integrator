@@ -125,21 +125,23 @@ class Module extends \Aurora\System\Module\AbstractWebclientModule
     public function OAuthIntegratorEntry()
     {
         $mResult = false;
-        $sOAuthArg = $this->oHttp->GetQuery('oauth', '');
-        $sOAuthArg = \explode('-', $sOAuthArg);
+        $sService = $this->oHttp->GetQuery('oauth', '');
+        if (!\is_string($sService) || !\preg_match('/\A[a-zA-Z0-9_][a-zA-Z0-9_-]*\z/', $sService)) {
+            \http_response_code(404);
+            return;
+        }
 
-        if (isset($sOAuthArg[1]) && $sOAuthArg[1] === 'connect') {
-            $aArgs['Service'] = $sOAuthArg[0];
+        if (\str_ends_with($sService, '-connect')) {
+            $sProvider = \substr($sService, 0, -\strlen('-connect'));
+            $aArgs['Service'] = $sProvider;
             $this->broadcastEvent(
                 'ResetAccessToken',
                 $aArgs,
                 $mResult
             );
-            $mResult = false;
-            Api::Location2('./?oauth=' . $sOAuthArg[0]);
+            Api::Location2('./?oauth=' . \rawurlencode($sProvider));
         }
 
-        $sService = $this->oHttp->GetQuery('oauth', '');
         $aArgs = array(
             'Service' => $sService
         );
@@ -158,9 +160,9 @@ class Module extends \Aurora\System\Module\AbstractWebclientModule
         $sError = $this->oHttp->GetQuery('error', null);
         if (isset($sError)) {
             $sInvitationLinkHash =  isset($_COOKIE["InvitationLinkHash"]) ? $_COOKIE["InvitationLinkHash"] : null;
-            if ($sOAuthIntegratorRedirect === 'register' && isset($sInvitationLinkHash)) {
+            if ($sOAuthIntegratorRedirect === 'register' && \is_string($sInvitationLinkHash)) {
                 Api::Location2(
-                    './#register/' . $sInvitationLinkHash
+                    './#register/' . \rawurlencode($sInvitationLinkHash)
                 );
             }
         }
@@ -282,29 +284,33 @@ class Module extends \Aurora\System\Module\AbstractWebclientModule
                     );
                 }
             } else {
-                $sResult = $mResult !== false ? \json_encode($mResult) : 'false';
                 $sErrorCode = '';
+                $sType = $mResult['type'];
 
                 if ($oUser && $iAuthUserId && $oUser->Id !== $iAuthUserId) {
-                    $sResult = 'false';
+                    $mResult = false;
                     $sErrorCode = Enums\ErrorCodes::AccountAlreadyConnected;
                 }
 
-                self::EchoJsCallback($mResult['type'], $sResult, $sErrorCode);
+                self::EchoJsCallback($sType, $mResult, $sErrorCode);
             }
         } else {
-            self::EchoJsCallback($sService, 'false', '');
+            self::EchoJsCallback($sService, false, '');
         }
     }
 
-    protected static function EchoJsCallback($sType, $sResult, $sErrorCode)
+    protected static function EchoJsCallback($sType, $mResult, $sErrorCode)
     {
-        if (in_array($sType, self::Decorator()->GetServiceTypes())) {
+        if (\in_array($sType, self::Decorator()->GetServiceTypes(), true)) {
+            $iJsonFlags = \JSON_HEX_TAG | \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_THROW_ON_ERROR;
+            $sCallback = \json_encode($sType . 'ConnectCallback', $iJsonFlags);
+            $sArguments = \json_encode([$mResult, (string) $sErrorCode, self::GetName()], $iJsonFlags);
             echo
             "<script>"
                 . "try {"
-                . "  if (typeof(window.opener." . $sType . "ConnectCallback) !== 'undefined') {"
-                . "    window.opener." . $sType . "ConnectCallback(" . $sResult . ", '" . $sErrorCode . "','" . self::GetName() . "');"
+                . "  const callback = " . $sCallback . ";"
+                . "  if (window.opener && typeof window.opener[callback] === 'function') {"
+                . "    window.opener[callback].apply(window.opener, " . $sArguments . ");"
                 . "  }"
                 . "} finally  {"
                 . "  window.close();"
