@@ -151,11 +151,21 @@ class Module extends \Aurora\System\Module\AbstractWebclientModule
         if (!isset($_SESSION['AuroraUserId'])) {
             $_SESSION['AuroraUserId'] = Api::getAuthenticatedUserId();
         }
-        $this->broadcastEvent(
-            'OAuthIntegratorAction',
-            $aArgs,
-            $mResult
-        );
+        try {
+            $this->broadcastEvent(
+                'OAuthIntegratorAction',
+                $aArgs,
+                $mResult
+            );
+        } catch (Exceptions\NotConfigured $oException) {
+            if ($this->oHttp->GetQuery('mobile', '0') === '1') {
+                throw $oException;
+            }
+
+            \http_response_code(503);
+            \header('Content-Type: text/plain; charset=UTF-8');
+            return $oException->getMessage();
+        }
 
         $sOAuthIntegratorRedirect = isset($_COOKIE["oauth-redirect"]) ? $_COOKIE["oauth-redirect"] : 'login';
 
